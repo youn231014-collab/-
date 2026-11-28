@@ -807,7 +807,7 @@ const waterMat=M({color:'#169cc4',roughness:.05,metalness:.05,transparent:true,o
 {const g=new THREE.Group();tt.add(g);
  add(pine(1.05),8.3,1.7);add(pine(.8),6.6,1.2);add(pine(1.05),1.7,8.3);add(pine(.8),1.2,6.6);   // 나무는 양옆 가장자리로 — 가운데는 린·렌 공연 무대
  
- for(const [x,z,s] of [[2.6,2.6,.8],[3.6,1.0,.55],[1.0,3.6,.55],[2.4,1.3,.45],[1.3,2.4,.4]]){const b=iceBlock(s);add(b,x,z,SY+s*.5);b.castShadow=true;}
+ for(const [x,z,s] of [[2.6,2.6,.8],[3.6,1.0,.55],[1.0,3.6,.55],[2.4,1.3,.45],[1.3,2.4,.4],[7.0,3.0,.6],[3.0,7.0,.6],[7.2,4.9,.5],[4.9,7.2,.5],[5.3,.6,.45],[.6,5.3,.45]]){const b=iceBlock(s);add(b,x,z,SY+s*.5);b.castShadow=true;}
  for(let i=0;i<12;i++){let x,z;do{x=R(1,9.2);z=R(1,9.2);}while(Math.hypot(x,z)>9.4||Math.hypot(x-4.3,z-4.3)<3.0);const m=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),snowMat);m.scale.set(R(.4,1.1),R(.12,.32),R(.4,1.1));add(m,x,z,SY);}
  const drift=new THREE.Mesh(new THREE.TorusGeometry(9.55,.25,8,60,HALF*.96),snowMat);drift.rotation.x=HALF;drift.scale.z=.5;drift.rotation.z=-.02;drift.position.y=SY;g.add(drift);
 }
