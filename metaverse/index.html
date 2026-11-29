@@ -1354,6 +1354,7 @@ function makeDuet(C){
    // 클릭 판정용 보이지 않는 원기둥 (몸 전체, 센터 뼈를 따라 이동)
    const hit=new THREE.Mesh(new THREE.CylinderGeometry(.4,.4,1.9,12),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=.15;center.add(hit);
    D.cast.push({name:D.files[i][0],obj:o,mx,duet,idle,center,hit,lp:null});});
+  seasonChibis(D);
   // name plate + sound source: follow the midpoint between the two dancers
   {const c=document.createElement('canvas');c.width=640;c.height=170;const q=c.getContext('2d');
    D.plateCtx={c,q};const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;
@@ -1424,6 +1425,7 @@ function makeDuet(C){
   if(D.show&&!D.playing)D.pausedAt=(D.pausedAt+dt)%D.dur;   // 음악을 꺼도 공연은 계속
   const t=Math.min(D.time(),D.dur-1e-3);
   for(const c of D.cast){c.duet.setEffectiveWeight(D.w);if(c.idle)c.idle.setEffectiveWeight(1-D.w);c.duet.time=t;c.mx.update(dt);}
+  if(D.grp.visible)for(const c of D.cast)if(c.chibi)try{seasonChibiTick(c.chibi,dt);}catch(e){}
   // 충돌용 위치(무대 좌표), 이름표·소리 위치(두 사람 사이)
   D.grp.updateMatrixWorld(true);
   for(const c of D.cast){c.center.getWorldPosition(_V);c.lp=toLocal(_V.x,_V.z);}
@@ -1682,6 +1684,46 @@ function medSample(D,mt){const f=Math.max(0,Math.min(D.n-1.001,mt*D.fps)),i=Math
  const w=g=>(D.W[i*6+g]+(D.W[j*6+g]-D.W[i*6+g])*u)/255;
  return {pt,w:[0,1,2,3,4,5].map(w),hh:(D.H[i]+(D.H[j]-D.H[i])*u)/1000};}
 const _I=new THREE.Quaternion();
+/* ---------- 🌸 사계절 무대도 중세 무대의 SD 캐릭터로: 원래 공연 모델(보이지 않게 둠)의 뼈 위치를 매 프레임 읽어
+   같은 리타깃 방식(medDancePose)으로 SD 캐릭터를 움직입니다. 공연·음악·클릭은 원래 그대로 ---------- */
+const SEASON_CHIBI={gumi:'med_green.glb',kaito:'med_navy.glb',luka:'med_pink.glb',miku:'med_twintail.glb',rin:'med_ribbon.glb',len:'med_boy.glb',meiko:'med_red.glb',gakupo:'med_purple.glb'};
+const SEASON_BONES={lHip:['LeftUpperLeg','LeftUpperLeg_FK'],rHip:['RightUpperLeg','RightUpperLeg_FK'],spine:['Chest','Spine'],neck:['Neck'],head:['Head'],lSh:['LeftUpperArm'],rSh:['RightUpperArm'],
+ lEl:['LeftLowerArm'],rEl:['RightLowerArm'],lWr:['LeftHand'],rWr:['RightHand'],lHt:['L_Middle1','L_Index1'],rHt:['R_Middle1','R_Index1'],
+ lKn:['LeftLowerLeg','LeftLowerLeg_FK'],rKn:['RightLowerLeg','RightLowerLeg_FK'],lAn:['LeftFoot','LeftFoot_FK'],rAn:['RightFoot','RightFoot_FK'],lToe:['L_ToeEX','L_Toe'],rToe:['R_ToeEX','R_Toe'],lEye:['LeftEye'],rEye:['RightEye']};
+const _chibiLoad={};
+function chibiScene(f){if(!_chibiLoad[f])_chibiLoad[f]=(async()=>{const [{GLTFLoader},{MeshoptDecoder}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
+ return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(f);})();return _chibiLoad[f];}
+async function seasonChibis(D){try{const {clone}=await import('three/addons/utils/SkeletonUtils.js');
+ await Promise.all(D.cast.map(async c=>{try{const f=SEASON_CHIBI[c.name];if(!f)return;
+  const B={};for(const [k,names] of Object.entries(SEASON_BONES))for(const n of names){const b=c.obj.getObjectByName(n);if(b){B[k]=b;break;}}
+  if(!B.lHip||!B.rHip||!B.lSh||!B.rSh||!B.head||!B.lAn||!B.rAn){console.warn('season chibi: bones missing',c.name);return;}
+  const g=await chibiScene(f),o=clone(g.scene);
+  const holder=new THREE.Group();D.grp.add(holder);holder.position.copy(c.obj.position);holder.add(o);
+  D.grp.updateMatrixWorld(true);o.updateMatrixWorld(true);
+  const bb=new THREE.Box3().setFromObject(o),h=bb.max.y-bb.min.y||1,gs=new THREE.Vector3();D.grp.getWorldScale(gs);
+  o.scale.multiplyScalar(MED_H/(h*gs.y));o.updateMatrixWorld(true);
+  const pc={f,x:0,y:0,z:0,holder,root:o,season:true,src:c,B};
+  medRecordRest(o,holder,pc);medRecordStatic(pc);
+  o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;for(const mt of [].concat(m.material)){mt.envMapIntensity=.6;mt.roughness=Math.max(mt.roughness??.85,.6);}}});
+  c.obj.traverse(m=>{if((m.isMesh||m.isSkinnedMesh)&&m!==c.hit)m.visible=false;});   // 원래 모델은 숨기고 뼈만 씀
+  c.chibi=pc;}catch(e){console.warn('season chibi',c.name,e);}}));
+}catch(e){console.warn('season chibis',e);}}
+const _sv=new THREE.Vector3(),_sm4=new THREE.Matrix4(),_sq=new THREE.Quaternion(),_FLIP=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI);
+function seasonChibiTick(pc,dt){const o=pc.src.obj,B=pc.B;
+ pc.holder.position.copy(o.position);pc.holder.quaternion.copy(o.quaternion);if(pc.flip)pc.holder.quaternion.multiply(_FLIP);
+ pc.holder.updateMatrixWorld(true);_sm4.copy(pc.holder.matrixWorld).invert();
+ const P={};for(const k in B){B[k].getWorldPosition(_sv);P[k]=_sv.clone().applyMatrix4(_sm4);}
+ if(pc.flip===undefined){pc.flip=(P.lSh.x-P.rSh.x)<0;if(pc.flip)return;}   // 원래 모델이 뒤를 보고 있으면 SD 캐릭터를 180° 돌려 맞춤
+ P.hips=P.lHip.clone().add(P.rHip).multiplyScalar(.5);
+ const up=P.head.clone().sub(P.neck),hl=up.length()||.1;up.normalize();P.headTop=P.head.clone().addScaledVector(up,hl*1.2);
+ const left=P.lSh.clone().sub(P.rSh).normalize(),fw=new THREE.Vector3().crossVectors(left,up).normalize();
+ if(P.lEye&&P.rEye){P.lEar=P.lEye;P.rEar=P.rEye;}else{P.lEar=P.head.clone().addScaledVector(left,hl*.6);P.rEar=P.head.clone().addScaledVector(left,-hl*.6);}
+ P.nose=P.lEar.clone().add(P.rEar).multiplyScalar(.5).addScaledVector(fw,hl*.6);
+ if(!P.lHt)P.lHt=P.lWr.clone().addScaledVector(P.lWr.clone().sub(P.lEl).normalize(),.05);if(!P.rHt)P.rHt=P.rWr.clone().addScaledVector(P.rWr.clone().sub(P.rEl).normalize(),.05);
+ if(!P.lToe)P.lToe=P.lAn.clone().addScaledVector(fw,.12);if(!P.rToe)P.rToe=P.rAn.clone().addScaledVector(fw,.12);
+ const hip=P.hips.y-Math.min(P.lAn.y,P.rAn.y);if(!pc.standHip)pc.standHip=hip;
+ const arr=Object.keys(MEDJ).map(k=>P[k]||P.hips);
+ medDancePose(pc,{pt:k=>arr[k].clone(),w:[1,1,1,1,1,1],hh:hip/pc.standHip},1,dt);}
 function medDancePose(c,S,amt,dt=1/60){
  const smK=1-Math.exp(-dt*16);   // 프레임 사이 살짝 부드럽게 (몸 튐 방지)
  const R=c.rest,q=R.q,P=R.p,J=MEDJ,pt=S.pt,[wT,wH,wLA,wRA,wLL,wRL]=S.w;
@@ -1724,7 +1766,8 @@ function medDancePose(c,S,amt,dt=1/60){
   c.sm=c.sm||{};if(!c.sm[n])c.sm[n]=fin.clone();else c.sm[n].slerp(fin,smK);b.quaternion.copy(c.sm[n]);}
  // 엉덩이 높이(앉기·무릎 굽힘) + 모션캡처는 제자리 근처 이동
  if(R.b.Hips&&c.statHips){const off=new THREE.Vector3(0,R.hipH*(Math.min(1.05,S.hh)-1)*wPel,0);
-  if(c.danceKey==='rin'){const h=pt(J.hips);off.x=h.x*R.hipH;off.z=h.z*R.hipH;const r=Math.hypot(off.x,off.z),lim=.32;if(r>lim){off.x*=lim/r;off.z*=lim/r;}}
+  if(c.season){const h=pt(J.hips);off.x=h.x-R.p.Hips.x;off.z=h.z-R.p.Hips.z;}
+  else if(c.danceKey==='rin'){const h=pt(J.hips);off.x=h.x*R.hipH;off.z=h.z*R.hipH;const r=Math.hypot(off.x,off.z),lim=.32;if(r>lim){off.x*=lim/r;off.z*=lim/r;}}
   off.applyMatrix3(R.toHipsParent);R.b.Hips.position.copy(c.statHips).addScaledVector(off,amt);}
  // 발 붙이기: 더 낮은 발이 원래 바닥 높이에 오도록 엉덩이 높이를 맞춤 (체형 차이로 뜨거나 묻히는 것 방지)
  if(R.b.Hips&&R.b.LeftFoot&&R.b.RightFoot&&!((c.sitAmt||0)>.3)){c.holder.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(c.holder.matrixWorld).invert();
@@ -1733,7 +1776,7 @@ function medDancePose(c,S,amt,dt=1/60){
   const v=new THREE.Vector3(0,-dy,0).applyMatrix3(R.toHipsParent);R.b.Hips.position.add(v);}
  if(R.b.Hips){if(!c.hipSm)c.hipSm=R.b.Hips.position.clone();else c.hipSm.lerp(R.b.Hips.position,1-Math.exp(-dt*12));R.b.Hips.position.copy(c.hipSm);}
  // 悪ノ娘: 모션이 앉는 구간이면 뒤의 왕좌 위로 올라가 앉는다
- const seat=(MED_SONG[c.f]||{}).seat;
+ const seat=c.season?null:(MED_SONG[c.f]||{}).seat;
  if(seat){const sit=Math.max(0,Math.min(1,(.72-S.hh)/.3))*amt;c.sitAmt=(c.sitAmt||0)+(sit-(c.sitAmt||0))*.12;const k=c.sitAmt;
   c.holder.position.z=c.z+(seat.z-c.z)*k;c.holder.position.y=SY+c.y+((seat.top-R.hipH*S.hh)-c.y)*k;}
 }
