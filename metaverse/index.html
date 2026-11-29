@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 #barTxt{font-size:11px;color:rgba(255,255,255,.55)}
 #side{position:fixed;right:18px;top:18px;padding:8px;display:flex;flex-direction:column;gap:5px;width:150px;max-height:calc(100vh - 110px);overflow-y:auto;scrollbar-width:thin}
 .qrow{display:flex;gap:4px}.qb{flex:1;padding:7px 0;border-radius:9px;font-size:12px;background:rgba(255,255,255,.04);border:1px solid transparent;transition:.2s}.qb:hover{background:rgba(255,255,255,.1)}.qb.on{border-color:var(--gold);background:rgba(255,255,255,.1)}
-#perf{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:61;padding:6px 12px;border-radius:20px;background:rgba(0,0,0,.55);font-size:12px;color:#d9f5c8;font-variant-numeric:tabular-nums;display:none;pointer-events:none}
+#perf{position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:61;padding:6px 12px;border-radius:20px;background:rgba(0,0,0,.55);font-size:12px;color:#d9f5c8;font-variant-numeric:tabular-nums;display:none;pointer-events:none}
 #stageName{font-size:13px;color:#f1d29b;margin:-4px 0 10px}
 body.medieval .sb,body.medieval .lgd,body.medieval #dock .sep{display:none}
 @media (max-width:820px){.qrow{flex:none}.qb{flex:none;padding:7px 10px}#stageName{margin:0 0 4px}}
@@ -1816,6 +1816,20 @@ let medPickEvent=()=>null;
  canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
  canvas.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>6;down=null;if(moved)return;const c=pick(e);if(c&&(MED_NOW===c||nearGate(c.hit)))medStart(c);});
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const c=pick(e);canvas.style.cursor=c?'pointer':'';});}
+// 📋 화면 정리: 메뉴·안내·버튼 패널을 한 번에 접고 펴기 (오른쪽 아래 버튼 또는 H 키), 상태는 기억
+{const st=document.createElement('style');st.textContent=`#foldBtn{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:62;padding:9px 13px;border-radius:12px;font-size:13px;font-weight:700;color:#f6e7c8;
+ background:rgba(12,13,20,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(241,210,155,.45);cursor:pointer}
+#foldBtn:hover{background:rgba(40,34,24,.75)}
+body.ui-folded #brand,body.ui-folded #side,body.ui-folded #help,body.ui-folded #dock,body.ui-folded #perf,body.ui-folded .duoCredit,body.ui-folded #medCredit{opacity:0!important;pointer-events:none!important;transform:translateY(6px)}
+#brand,#side,#help,#dock,.duoCredit,#medCredit{transition:opacity .35s,transform .35s}
+body.ui-folded #dock{transform:translate(-50%,8px)}
+body.ui-folded #foldBtn{opacity:.75}
+@media (max-width:820px){#foldBtn{top:10px;padding:7px 10px}}`;document.head.appendChild(st);
+ const b=document.createElement('button');b.id='foldBtn';b.className='ui';b.title='메뉴 접기/펴기 (H)';document.body.appendChild(b);
+ const set=f=>{document.body.classList.toggle('ui-folded',f);b.textContent=f?'☰ 메뉴 펴기':'✕ 메뉴 접기';try{localStorage.setItem('ui-folded',f?'1':'0');}catch(_){}};
+ let f0=false;try{f0=localStorage.getItem('ui-folded')==='1';}catch(_){}set(f0);
+ b.addEventListener('click',e=>{e.stopPropagation();set(!document.body.classList.contains('ui-folded'));});
+ addEventListener('keydown',e=>{if(e.code!=='KeyH'||!inHall||(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))return;set(!document.body.classList.contains('ui-folded'));});}
 function medTick(dt){
  if(MED_NOW&&(!inHall||stage!==1||!!stageAnim))medStop(true);
  if(MED_NOW&&mode==='walk'&&MED_NOW.hit){const p=new THREE.Vector3();MED_NOW.hit.getWorldPosition(p);if(Math.hypot(p.x-A.x,p.z-A.z)>14)medStop();}
