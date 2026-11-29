@@ -1569,6 +1569,34 @@ const faceLists=[[],[]];tt.traverse(o=>{if(o.isMesh||o.isPoints||o.isSprite)face
 for(const P of PSYS)P.p.userData.fx=true;MED.petals.p.userData.fx=true;MED.embers.p.userData.fx=true;
 let fxOn=true;
 function refreshFaces(){for(let f=0;f<2;f++){const on=!!stageAnim||stage===f;for(const o of faceLists[f])o.visible=on&&(o.userData.fx?fxOn:true);}}
+/* ---------- 🏰 중세 무대의 8인 (Meshy 리깅 모델, 애니메이션 없이 가만히 선 자세) ---------- */
+// 각자 자리: 왕좌 앞(보라) · 왕좌 양옆(빨강·남색) · 레드 카펫 중앙(트윈테일)과 양옆(리본·반바지 소년) · 앞쪽 두 아치 앞(분홍·회녹)
+const MED_CAST=[
+ {f:'med_purple.glb',  x:0,    z:-4.85,y:.41,face:0},
+ {f:'med_red.glb',     x:-2.55,z:-4.4, y:0,  face:.35},
+ {f:'med_navy.glb',    x:2.55, z:-4.4, y:0,  face:-.35},
+ {f:'med_twintail.glb',x:0,    z:4.9,  y:0,  face:0},
+ {f:'med_ribbon.glb',  x:-1.55,z:4.25, y:0,  face:-.18},
+ {f:'med_boy.glb',     x:1.55, z:4.25, y:0,  face:.18},
+ {f:'med_pink.glb',    x:-4.75,z:4.65, y:0,  face:-.45},
+ {f:'med_green.glb',   x:4.75, z:4.65, y:0,  face:.45}];
+const MED_H=1.75;   // 무대 위 키(월드 단위)
+(async()=>{try{
+ const [{GLTFLoader},{MeshoptDecoder}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
+ const ld=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+ await Promise.all(MED_CAST.map(async c=>{try{
+  const g=await ld.loadAsync(c.f),o=g.scene;
+  o.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(o),h=bb.max.y-bb.min.y||1;
+  const k=MED_H/h;o.scale.multiplyScalar(k);o.position.y-=bb.min.y*k;
+  const holder=new THREE.Group();holder.add(o);holder.position.set(c.x,SY+c.y,c.z);holder.rotation.y=c.face;med.add(holder);
+  o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;
+   for(const mt of [].concat(m.material)){mt.envMapIntensity=.6;mt.roughness=Math.max(mt.roughness??.85,.6);}
+   faceLists[1].push(m);}});
+  MED.col.push([c.x,c.z,.42]);
+ }catch(e){console.warn('medieval cast',c.f,e);}}));
+ refreshFaces();
+}catch(e){console.warn('medieval cast not loaded',e);}})();
+
 const MEDC=['#ff3448','#ffb347','#ffd98a','#c0142a'];for(const b of beamRig)b.mat.userData.c0=b.mat.color.getHex();
 function stageUI(){const S=STAGES[stageAnim?stageAnim.to:stage];const tgt=stageAnim?stageAnim.to:stage;beamRig.forEach((b,i)=>{if(tgt)b.mat.color.set(MEDC[i%4]).multiplyScalar(.75);else b.mat.color.setHex(b.mat.userData.c0);});$('#stageName').textContent=`${S.icon} 지금 무대: ${S.name}`;document.body.classList.toggle('medieval',(stageAnim?stageAnim.to:stage)===1);}
 function startStage(to,snap){if(to!==0&&to!==1)return;const cur=stageAnim?stageAnim.to:stage;if(to===cur&&!snap)return;
