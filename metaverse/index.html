@@ -1569,26 +1569,69 @@ const faceLists=[[],[]];tt.traverse(o=>{if(o.isMesh||o.isPoints||o.isSprite)face
 for(const P of PSYS)P.p.userData.fx=true;MED.petals.p.userData.fx=true;MED.embers.p.userData.fx=true;
 let fxOn=true;
 function refreshFaces(){for(let f=0;f<2;f++){const on=!!stageAnim||stage===f;for(const o of faceLists[f])o.visible=on&&(o.userData.fx?fxOn:true);}}
-/* ---------- 🏰 중세 무대의 8인 (Meshy 리깅 모델, 애니메이션 없이 가만히 선 자세) ---------- */
-// 각자 자리: 왕좌 앞(보라) · 왕좌 양옆(빨강·남색) · 레드 카펫 중앙(트윈테일)과 양옆(리본·반바지 소년) · 앞쪽 두 아치 앞(분홍·회녹)
+/* ---------- 🏰 중세 무대의 8인 — 에빌리오스(윤회) 곡마다 한 장면씩, 리깅한 뼈를 꺾어 만든 정지 포즈 ---------- */
+// 좌표계(캐릭터 기준): +x = 캐릭터의 왼쪽, +y = 위, +z = 캐릭터가 보는 앞
+// arm: [위팔 방향, 아래팔 방향] / bend: 척추 앞숙임(+) / head: [끄덕임(+아래), 갸웃(+), 돌림(+왼쪽)]
 const MED_CAST=[
- {f:'med_purple.glb',  x:0,    z:-4.85,y:.41,face:0},
- {f:'med_red.glb',     x:-2.55,z:-4.4, y:0,  face:.35},
- {f:'med_navy.glb',    x:2.55, z:-4.4, y:0,  face:-.35},
- {f:'med_twintail.glb',x:0,    z:4.9,  y:0,  face:0},
- {f:'med_ribbon.glb',  x:-1.55,z:4.25, y:0,  face:-.18},
- {f:'med_boy.glb',     x:1.55, z:4.25, y:0,  face:.18},
- {f:'med_pink.glb',    x:-4.75,z:4.65, y:0,  face:-.45},
- {f:'med_green.glb',   x:4.75, z:4.65, y:0,  face:.45}];
+ // 悪ノ娘 — 왕좌 위의 왕녀 리릴리안느: 한 손은 허리, 한 손은 앞을 가리키며 턱을 든다
+ {f:'med_ribbon.glb',  song:'悪ノ娘',x:0,z:-4.85,y:.41,face:0,
+  R:[[-.8,-.45,-.15],[.75,-.35,.45]], L:[[.45,.3,.85],[.25,.38,.9]], head:[-.16,.06,0], spine:-.04},
+ // 悪ノ召使 — 왕녀 곁의 하인 알렌: 가슴에 손을 얹고 왕좌 쪽으로 깊이 절한다
+ {f:'med_boy.glb',     song:'悪ノ召使',x:1.95,z:-4.35,y:0,face:-.75,
+  R:[[-.3,-.78,.45],[.88,.2,.4]], L:[[.3,-.9,-.3],[-.65,-.1,-.55]], spine:.42, head:[.15,0,0]},
+ // 悪食娘コンチータ — 미식가 바니카: 두 팔을 활짝 벌려 만찬을 맞이한다
+ {f:'med_red.glb',     song:'悪食娘コンチータ',x:-2.55,z:-4.4,y:0,face:.35,
+  R:[[-.92,.28,.25],[-.7,.6,.4]], L:[[.92,.28,.25],[.7,.6,.4]], head:[-.2,0,0], spine:-.08},
+ // 眠らせ姫からの贈り物 — 마르가리타: 두 손을 모아 '선물'을 내민다
+ {f:'med_twintail.glb',song:'眠らせ姫からの贈り物',x:0,z:4.9,y:0,face:0,
+  R:[[-.3,-.62,.72],[.42,.12,.9]], L:[[.3,-.62,.72],[-.42,.12,.9]], head:[.12,.16,0], spine:.06},
+ // ヴェノマニア公の狂気 — 베노마니아 공: 한 손은 가슴, 한 손을 내밀어 유혹한다
+ {f:'med_purple.glb',  song:'ヴェノマニア公の狂気',x:-1.6,z:4.2,y:0,face:-.2,
+  R:[[-.62,-.15,.75],[-.45,.08,.9]], L:[[.3,-.8,.4],[-.88,.22,.35]], head:[.1,-.14,0], spine:.05},
+ // 悪徳のジャッジメント — 재판관 가렌: 망치를 높이 들어 판결을 내린다
+ {f:'med_navy.glb',    song:'悪徳のジャッジメント',x:1.6,z:4.2,y:0,face:.2,
+  R:[[-.4,.85,.25],[-.05,.55,.85]], L:[[.3,-.75,.4],[-.45,.25,.85]], head:[-.06,0,0], spine:-.05},
+ // 円尾坂の仕立屋 — 재봉사 카요: 가위를 얼굴 옆에 치켜들고 고개를 기울인다
+ {f:'med_pink.glb',    song:'円尾坂の仕立屋',x:-4.75,z:4.65,y:0,face:-.45,
+  R:[[-.55,-.25,.6],[.15,.92,.3]], L:[[.32,-.72,.4],[-.5,.5,.65]], head:[.12,-.3,0]},
+ // ネメシスの銃口 / 最後のリボルバー — 네메시스: 리볼버를 두 손으로 겨눈다
+ {f:'med_green.glb',   song:'ネメシスの銃口',x:4.75,z:4.65,y:0,face:.45,
+  R:[[-.08,.02,1],[-.05,.02,1]], L:[[.4,-.25,.88],[-.6,.06,.8]], head:[.05,0,0], spine:.04, turn:.12}];
 const MED_H=1.75;   // 무대 위 키(월드 단위)
+function medPose(root,c){
+ const bone=n=>root.getObjectByName('mixamorig'+n)||root.getObjectByName('mixamorig:'+n);
+ const rq=new THREE.Quaternion(),tq=new THREE.Quaternion(),pq=new THREE.Quaternion(),a=new THREE.Vector3(),b=new THREE.Vector3(),t=new THREE.Vector3();
+ const setWorldQ=(bn,wq)=>{bn.parent.getWorldQuaternion(pq);bn.quaternion.copy(pq.invert().multiply(wq));bn.updateMatrixWorld(true);};
+ const rot=(bn,axis,ang)=>{if(!bn||!ang)return;root.getWorldQuaternion(rq);t.set(...axis).applyQuaternion(rq).normalize();
+  tq.setFromAxisAngle(t,ang);const w=new THREE.Quaternion();bn.getWorldQuaternion(w);setWorldQ(bn,tq.multiply(w));};
+ const aim=(bn,ch,dir)=>{if(!bn||!ch||!dir)return;root.updateMatrixWorld(true);bn.getWorldPosition(a);ch.getWorldPosition(b);
+  const cur=b.sub(a).normalize();root.getWorldQuaternion(rq);t.set(...dir).normalize().applyQuaternion(rq);
+  tq.setFromUnitVectors(cur,t);const w=new THREE.Quaternion();bn.getWorldQuaternion(w);setWorldQ(bn,tq.multiply(w));};
+ root.updateMatrixWorld(true);
+ if(c.turn)rot(bone('Spine'),[0,1,0],c.turn);
+ if(c.spine){rot(bone('Spine'),[1,0,0],c.spine*.55);rot(bone('Spine1'),[1,0,0],c.spine*.45);}
+ for(const [side,arm] of [['Right',c.R],['Left',c.L]]){if(!arm)continue;
+  aim(bone(side+'Arm'),bone(side+'ForeArm'),arm[0]);aim(bone(side+'ForeArm'),bone(side+'Hand'),arm[1]);}
+ if(c.head){const h=bone('Head'),n=bone('Neck');rot(n,[1,0,0],c.head[0]*.4);rot(h,[1,0,0],c.head[0]*.6);rot(h,[0,0,1],-c.head[1]);rot(h,[0,1,0],c.head[2]);}
+ // 다리는 A자에서 살짝 모아 자연스럽게 선 자세로
+ for(const [side,sx] of [['Right',-1],['Left',1]])aim(bone(side+'UpLeg'),bone(side+'Leg'),[sx*.1,-1,.02]);
+ root.updateMatrixWorld(true);}
 (async()=>{try{
  const [{GLTFLoader},{MeshoptDecoder}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
  const ld=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  await Promise.all(MED_CAST.map(async c=>{try{
   const g=await ld.loadAsync(c.f),o=g.scene;
-  o.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(o),h=bb.max.y-bb.min.y||1;
-  const k=MED_H/h;o.scale.multiplyScalar(k);o.position.y-=bb.min.y*k;
   const holder=new THREE.Group();holder.add(o);holder.position.set(c.x,SY+c.y,c.z);holder.rotation.y=c.face;med.add(holder);
+  o.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(o),h=bb.max.y-bb.min.y||1;   // 키 맞춤은 A포즈 기준
+  const k=MED_H/h;o.scale.multiplyScalar(k);o.updateMatrixWorld(true);
+  try{medPose(o,c);}catch(e){console.warn('medieval pose',c.f,e);}
+  o.traverse(m=>{if(m.isSkinnedMesh){m.skeleton.update();m.computeBoundingBox&&m.computeBoundingBox();}});
+  const lo=new THREE.Box3().setFromObject(o,true);holder.updateMatrixWorld(true);
+  { // 발바닥이 무대에 닿도록 (포즈 후 다시 맞춤, holder 좌표로 변환)
+   const inv=new THREE.Matrix4().copy(holder.matrixWorld).invert();const pts=[];
+   o.traverse(m=>{if(!m.isSkinnedMesh)return;const p=m.geometry.attributes.position,v=new THREE.Vector3();
+    for(let i=0;i<p.count;i+=7){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld).applyMatrix4(inv);pts.push(v.y);}});
+   if(pts.length)o.position.y-=Math.min(...pts);}
   o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;
    for(const mt of [].concat(m.material)){mt.envMapIntensity=.6;mt.roughness=Math.max(mt.roughness??.85,.6);}
    faceLists[1].push(m);}});
