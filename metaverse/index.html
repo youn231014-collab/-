@@ -1453,7 +1453,7 @@ addEventListener('keydown',e=>{for(const d of DUETS)d.initAudio();if(!inHall||(e
  if(e.code==='KeyG'&&DUETS.some(d=>d.audio)){const m=!DUETS[0].muted;
   for(const d of DUETS){if(!d.audio)continue;d.muted=m;if(m){d.fade(0,.3);setTimeout(()=>{if(d.muted)d.pause();},350);}else if(d.show){d.play();d.fade(1,.6);}}
   toast(m?'🎵 공연 음악 끔 (G)':'🎵 공연 음악 켬 (G)');}});
-function gkTick(dt){for(const d of DUETS)d.tick(dt);}
+function gkTick(dt){for(const d of DUETS)d.tick(dt);medTick(dt);}
 
 /* ---------- loop ---------- */
 setSky(1);setMode('orbit');$('#help').innerHTML=HELP.orbit;
@@ -1594,8 +1594,8 @@ const MED_CAST=[
  // 円尾坂の仕立屋 — 재봉사 카요: 가위를 얼굴 옆에 치켜들고 고개를 기울인다
  {f:'med_pink.glb',    song:'円尾坂の仕立屋',x:-4.75,z:4.65,y:0,face:-.45,
   R:[[-.55,-.25,.6],[.15,.92,.3]], L:[[.32,-.72,.4],[-.5,.5,.65]], head:[.12,-.3,0]},
- // ネメシスの銃口 / 最後のリボルバー — 네메시스: 리볼버를 두 손으로 겨눈다
- {f:'med_green.glb',   song:'ネメシスの銃口',x:4.75,z:4.65,y:0,face:.45,
+ // グラスレッドの肖像 — 리볼버를 겨눈 자세로 대기
+ {f:'med_green.glb',   song:'グラスレッドの肖像',x:4.75,z:4.65,y:0,face:.45,
   R:[[-.08,.02,1],[-.05,.02,1]], L:[[.4,-.25,.88],[-.6,.06,.8]], head:[.05,0,0], spine:.04, turn:.12}];
 const MED_H=1.75;   // 무대 위 키(월드 단위)
 function medPose(root,c){
@@ -1616,6 +1616,144 @@ function medPose(root,c){
  // 다리는 A자에서 살짝 모아 자연스럽게 선 자세로
  for(const [side,sx] of [['Right',-1],['Left',1]])aim(bone(side+'UpLeg'),bone(side+'Leg'),[sx*.1,-1,.02]);
  root.updateMatrixWorld(true);}
+/* ---------- 🎵 중세 무대: 캐릭터를 누르면 스포트라이트 + 그 캐릭터의 곡, 춤 데이터가 있으면 곡에 맞춰 춤 ----------
+   춤 데이터(dance_*.bin)는 영상·모션에서 뽑은 관절 위치(캐릭터 기준 좌표)이고, 매 프레임 뼈 방향을 맞춰 따라 춥니다.
+   영상에서 안 보이는 부위(가려진 팔·다리, 클로즈업 등)는 가중치가 0이라 그 부위만 가만히 선 자세로 돌아갑니다.
+   곡과 영상 길이가 달라서, 곡의 각 구간이 영상 어디에 해당하는지(segs: [곡 시작, 곡 끝, 영상시간-곡시간])를 미리 맞춰 두었습니다. */
+const MED_SONG={
+ 'med_ribbon.glb':  {a:'med_audio/rin.m4a',   t:'悪ノ娘 · 鏡音リン',dance:'rin',seat:{z:-5.98,top:1.2},
+                     credit:'💃 Daughter of Evil — Motion by Nabix / Durles / Rellis Starlab · Motion Actor mochicosplays · Choreo SEGA & Crypton Future Media · Retarget Durles'},
+ 'med_boy.glb':     {a:'med_audio/len.m4a',   t:'悪ノ召使 · 鏡音レン',dance:'len',credit:'💃 MMD 悪ノ召使 영상에서 자세 인식으로 추출'},
+ 'med_red.glb':     {a:'med_audio/meiko.m4a', t:'悪食娘コンチータ · MEIKO'},
+ 'med_twintail.glb':{a:'med_audio/miku.m4a',  t:'眠らせ姫からの贈り物 · 初音ミク',dance:'miku',credit:'💃 プロセカ創作3DMV 「眠らせ姫からの贈り物」에서 자세 인식으로 추출'},
+ 'med_purple.glb':  {a:'med_audio/gakupo.m4a',t:'ヴェノマニア公の狂気 · 神威がくぽ'},
+ 'med_navy.glb':    {a:'med_audio/kaito.m4a', t:'悪徳のジャッジメント · KAITO',dance:'kaito',credit:'💃 「悪徳のジャッジメント」 踊ってみた(오리지널 안무) 영상에서 자세 인식으로 추출'},
+ 'med_pink.glb':    {a:'med_audio/luka.m4a',  t:'円尾坂の仕立屋 · 巡音ルカ',dance:'luka',credit:'💃 박자에 맞춘 창작 안무 — 바느질·가위질·소매 춤'},
+ 'med_green.glb':   {a:'med_audio/gumi.m4a',  t:'グラスレッドの肖像 · GUMI',dance:'gumi',credit:'💃 Florence 「グラスレッドの肖像」 踊ってみた (Choreography: JOnquille) 영상에서 자세 인식으로 추출'}};
+const MED_DR=['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'];
+const MED_EXTRA=['HeadTop_End','LeftToeBase','RightToeBase','LeftHandMiddle1','RightHandMiddle1','LeftHandIndex1','RightHandIndex1'];
+const medBone=(root,n)=>root.getObjectByName('mixamorig'+n)||root.getObjectByName('mixamorig:'+n);
+// 리깅된 A포즈(바인드) 상태를 holder 좌표로 기록 — 춤 계산의 기준
+function medRecordRest(o,holder,c){
+ holder.updateMatrixWorld(true);const hq=new THREE.Quaternion();holder.getWorldQuaternion(hq);const hqi=hq.clone().invert();
+ const inv=new THREE.Matrix4().copy(holder.matrixWorld).invert();const R={q:{},p:{},local:{},b:{}};
+ for(const n of MED_DR.concat(MED_EXTRA)){const b=medBone(o,n);if(!b)continue;R.b[n]=b;
+  const q=new THREE.Quaternion();b.getWorldQuaternion(q);R.q[n]=hqi.clone().multiply(q);
+  const p=new THREE.Vector3();b.getWorldPosition(p);R.p[n]=p.applyMatrix4(inv);R.local[n]=b.quaternion.clone();}
+ const hips=R.b.Hips;if(hips){const pq=new THREE.Quaternion();hips.parent.getWorldQuaternion(pq);R.hipsParentQ=hqi.clone().multiply(pq);
+  R.hipsPos0=hips.position.clone();
+  // holder 좌표의 이동량 → Hips 부모(Armature) 좌표로 바꾸는 행렬
+  const m=new THREE.Matrix4().multiplyMatrices(inv,hips.parent.matrixWorld);R.toHipsParent=new THREE.Matrix3().setFromMatrix4(m).invert();}
+ const foot=Math.min(R.p.LeftFoot?R.p.LeftFoot.y:0,R.p.RightFoot?R.p.RightFoot.y:0);
+ R.hipH=(R.p.Hips?R.p.Hips.y:1)-foot+.04;
+ c.rest=R;}
+function medRecordStatic(c){const R=c.rest;if(!R)return;c.stat={};for(const n of MED_DR)if(R.b[n])c.stat[n]=R.b[n].quaternion.clone();c.statHips=R.b.Hips?R.b.Hips.position.clone():null;}
+const _mb=(()=>{const X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),M=new THREE.Matrix4();
+ return (y,x,out)=>{Y.copy(y).normalize();X.copy(x).addScaledVector(Y,-x.dot(Y)).normalize();Z.crossVectors(X,Y);M.makeBasis(X,Y,Z);return out.setFromRotationMatrix(M);};})();
+const MEDD={}; // 춤 데이터 캐시
+async function medLoadDance(key){if(MEDD[key])return MEDD[key];
+ const [meta,buf]=await Promise.all([fetch('dance_'+key+'.json').then(r=>r.json()),fetch('dance_'+key+'.bin').then(r=>r.arrayBuffer())]);
+ const n=meta.n;meta.P=new Int16Array(buf,0,n*72);meta.W=new Uint8Array(buf,n*144,n*6);meta.H=new Uint16Array(buf.slice(n*150,n*150+n*2));
+ MEDD[key]=meta;return meta;}
+// 곡 시간 → 춤(영상) 시간. 해당 구간이 없으면 null(가만히 선 자세)
+function medMotionTime(D,t){for(const [a,b,o] of D.segs){if(t>=a&&t<b)return o===null?null:t+o;}return null;}
+const MEDJ={hips:0,lHip:1,rHip:2,spine:3,neck:4,head:5,headTop:6,lSh:7,rSh:8,lEl:9,rEl:10,lWr:11,rWr:12,lHt:13,rHt:14,lKn:15,rKn:16,lAn:17,rAn:18,lToe:19,rToe:20,nose:21,lEar:22,rEar:23};
+function medSample(D,mt){const f=Math.max(0,Math.min(D.n-1.001,mt*D.fps)),i=Math.floor(f),u=f-i,j=Math.min(D.n-1,i+1);
+ const pt=k=>{const a=(i*24+k)*3,b=(j*24+k)*3,P=D.P;return new THREE.Vector3(P[a]+(P[b]-P[a])*u,P[a+1]+(P[b+1]-P[a+1])*u,P[a+2]+(P[b+2]-P[a+2])*u).multiplyScalar(.001);};
+ const w=g=>(D.W[i*6+g]+(D.W[j*6+g]-D.W[i*6+g])*u)/255;
+ return {pt,w:[0,1,2,3,4,5].map(w),hh:(D.H[i]+(D.H[j]-D.H[i])*u)/1000};}
+const _I=new THREE.Quaternion();
+function medDancePose(c,S,amt){
+ const R=c.rest,q=R.q,P=R.p,J=MEDJ,pt=S.pt,[wT,wH,wLA,wRA,wLL,wRL]=S.w;
+ const T={},D={};const tq=new THREE.Quaternion(),rq=new THREE.Quaternion();
+ const delta=(yT,xT,yR,xR)=>{_mb(yT,xT,tq);_mb(yR,xR,rq);return tq.clone().multiply(rq.invert());};
+ const v=(a,b)=>pt(b).sub(pt(a));const rv=(a,b)=>P[b].clone().sub(P[a]);
+ // 골반·가슴·머리
+ let Dp=delta(v(J.hips,J.spine),v(J.rHip,J.lHip),rv('Hips','Spine2'),rv('RightUpLeg','LeftUpLeg'));
+ let Dc=delta(v(J.spine,J.neck),v(J.rSh,J.lSh),rv('Spine2','Neck'),rv('RightArm','LeftArm'));
+ const earX=v(J.rEar,J.lEar),fwd=pt(J.nose).sub(pt(J.lEar).add(pt(J.rEar)).multiplyScalar(.5)),headY=new THREE.Vector3().crossVectors(fwd,earX);
+ let Dh=delta(headY,earX,P.HeadTop_End?rv('Head','HeadTop_End'):new THREE.Vector3(0,1,0),rv('RightArm','LeftArm'));
+ const wPel=wT*Math.max(wLL,wRL);
+ Dp=_I.clone().slerp(Dp,wPel);Dc=_I.clone().slerp(Dc,wT);Dh=Dc.clone().slerp(Dh,wH*wT);
+ const setT=(n,Dq)=>{if(q[n]){T[n]=Dq.clone().multiply(q[n]);D[n]=Dq;}};
+ setT('Hips',Dp);setT('Spine',Dp.clone().slerp(Dc,.34));setT('Spine1',Dp.clone().slerp(Dc,.67));setT('Spine2',Dc);
+ setT('Neck',Dc.clone().slerp(Dh,.5));setT('Head',Dh);setT('LeftShoulder',Dc);setT('RightShoulder',Dc);
+ // 팔다리: 부모 회전을 따른 뒤 목표 방향으로 꺾기 (안 보이면 선 자세 방향)
+ const limb=(n,ch,parentD,tDir,w,stand)=>{if(!q[n]||!P[ch])return parentD;const d0=rv(n,ch).normalize().applyQuaternion(parentD);
+  const s=stand?stand.clone().normalize():d0.clone();const t=tDir?s.clone().lerp(tDir.clone().normalize(),w).normalize():s;
+  const Dl=new THREE.Quaternion().setFromUnitVectors(d0,t).multiply(parentD);T[n]=Dl.clone().multiply(q[n]);D[n]=Dl;return Dl;};
+ const tip=s=>P[s+'HandMiddle1']?s+'HandMiddle1':s+'HandIndex1';
+ for(const [S2,sx,w,sh,el,wr,ht] of [['Left',1,wLA*wT,J.lSh,J.lEl,J.lWr,J.lHt],['Right',-1,wRA*wT,J.rSh,J.rEl,J.rWr,J.rHt]]){
+  let d=limb(S2+'Arm',S2+'ForeArm',Dc,v(sh,el),w,new THREE.Vector3(sx*.32,-1,.06));
+  d=limb(S2+'ForeArm',S2+'Hand',d,v(el,wr),w,new THREE.Vector3(sx*.12,-1,.16));
+  limb(S2+'Hand',tip(S2),d,v(wr,ht),w*.8,null);}
+ for(const [S2,w,hp,kn,an,to] of [['Left',wLL,J.lHip,J.lKn,J.lAn,J.lToe],['Right',wRL,J.rHip,J.rKn,J.rAn,J.rToe]]){
+  let d=limb(S2+'UpLeg',S2+'Leg',Dp,v(hp,kn),w,null);d=limb(S2+'Leg',S2+'Foot',d,v(kn,an),w,null);
+  limb(S2+'Foot',S2+'ToeBase',d,v(an,to),w*.7,null);}
+ // holder 좌표 회전 → 각 뼈의 로컬 회전, 정지 포즈와 섞기
+ for(const n of MED_DR){const b=R.b[n];if(!b||!T[n])continue;
+  let pq;const pn=MED_DR.find(m=>R.b[m]===b.parent);
+  if(pn&&T[pn])pq=T[pn];else if(n==='Hips')pq=R.hipsParentQ;else{const w=new THREE.Quaternion(),hq=new THREE.Quaternion();b.parent.getWorldQuaternion(w);c.holder.getWorldQuaternion(hq);pq=hq.invert().multiply(w);}
+  const loc=pq.clone().invert().multiply(T[n]);b.quaternion.copy(c.stat[n]).slerp(loc,amt);}
+ // 엉덩이 높이(앉기·무릎 굽힘) + 모션캡처는 제자리 근처 이동
+ if(R.b.Hips&&c.statHips){const off=new THREE.Vector3(0,R.hipH*(Math.min(1.05,S.hh)-1)*wPel,0);
+  if(c.danceKey==='rin'){const h=pt(J.hips);off.x=h.x*R.hipH;off.z=h.z*R.hipH;const r=Math.hypot(off.x,off.z),lim=.32;if(r>lim){off.x*=lim/r;off.z*=lim/r;}}
+  off.applyMatrix3(R.toHipsParent);R.b.Hips.position.copy(c.statHips).addScaledVector(off,amt);}
+ // 발 붙이기: 더 낮은 발이 원래 바닥 높이에 오도록 엉덩이 높이를 맞춤 (체형 차이로 뜨거나 묻히는 것 방지)
+ if(R.b.Hips&&R.b.LeftFoot&&R.b.RightFoot&&!((c.sitAmt||0)>.3)){c.holder.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(c.holder.matrixWorld).invert();
+  const a=new THREE.Vector3(),b=new THREE.Vector3();R.b.LeftFoot.getWorldPosition(a).applyMatrix4(inv);R.b.RightFoot.getWorldPosition(b).applyMatrix4(inv);
+  const rest=Math.min(R.p.LeftFoot.y,R.p.RightFoot.y),dy=Math.min(a.y,b.y)-rest;
+  const v=new THREE.Vector3(0,-dy,0).applyMatrix3(R.toHipsParent);R.b.Hips.position.add(v);}
+ // 悪ノ娘: 모션이 앉는 구간이면 뒤의 왕좌 위로 올라가 앉는다
+ const seat=(MED_SONG[c.f]||{}).seat;
+ if(seat){const sit=Math.max(0,Math.min(1,(.72-S.hh)/.3))*amt;c.sitAmt=(c.sitAmt||0)+(sit-(c.sitAmt||0))*.12;const k=c.sitAmt;
+  c.holder.position.z=c.z+(seat.z-c.z)*k;c.holder.position.y=SY+c.y+((seat.top-R.hipH*S.hh)-c.y)*k;}
+}
+function medRestoreStatic(c){if(!c.stat)return;if(c.holder){c.holder.position.set(c.x,SY+c.y,c.z);c.sitAmt=0;}for(const n of MED_DR)if(c.rest.b[n])c.rest.b[n].quaternion.copy(c.stat[n]);if(c.statHips)c.rest.b.Hips.position.copy(c.statHips);}
+// 스포트라이트 하나를 눌린 캐릭터 위로 옮겨 비춥니다
+const MED_SPOT=(()=>{const s=new THREE.SpotLight('#fff1d6',0,22,.24,.55,1.3);s.castShadow=false;s.position.set(0,SY+11,0);s.target.position.set(0,SY,0);med.add(s,s.target);
+ const cone=new THREE.Mesh(new THREE.ConeGeometry(1.25,10.5,40,1,true),new THREE.MeshBasicMaterial({color:'#fff2d8',transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ cone.position.set(0,SY+5.3,0);med.add(cone);return {s,cone,level:0};})();
+let MED_NOW=null;   // 지금 노래 중인 캐릭터
+const medAudio=new Audio();medAudio.preload='none';medAudio.loop=false;
+function medStop(quiet){const c=MED_NOW;if(!c)return;MED_NOW=null;c.leaving=performance.now();
+ const a=medAudio,v0=a.volume,t0=performance.now();const f=()=>{const k=(performance.now()-t0)/700;if(k>=1||MED_NOW){if(!MED_NOW)a.pause();return;}a.volume=v0*(1-k);requestAnimationFrame(f);};f();
+ const cr=document.getElementById('medCredit');if(cr)cr.classList.remove('on');if(!quiet)toast('⏸ 노래를 멈췄어요');}
+async function medStart(c){const S=MED_SONG[c.f];if(!S)return;
+ if(MED_NOW===c){medStop();return;}
+ for(const o of DUETS)if(o.show||o.want)o.stop(true);
+ MED_NOW=c;c.danceKey=S.dance||null;c.danceAmt=c.danceAmt||0;
+ MED_SPOT.s.position.set(c.x,SY+c.y+10.5,c.z+.6);MED_SPOT.s.target.position.set(c.x,SY+c.y,c.z);MED_SPOT.cone.position.set(c.x,SY+c.y+5.3,c.z+.3);MED_SPOT.cone.lookAt(c.x,SY+c.y+20,c.z+.6);MED_SPOT.cone.rotateX(Math.PI/2);
+ toast('🎵 '+S.t);
+ const cr=document.getElementById('medCredit');if(cr){cr.innerHTML='🎵 '+S.t+(S.credit?' &nbsp;|&nbsp; '+S.credit:'');cr.classList.add('on');}
+ if(S.dance)medLoadDance(S.dance).then(D=>{c.dance=D;}).catch(e=>console.warn('dance',e));
+ medAudio.src=S.a;medAudio.currentTime=0;medAudio.volume=0;
+ try{await medAudio.play();}catch(e){console.warn('med audio',e);}
+ const t0=performance.now();const f=()=>{if(MED_NOW!==c)return;const k=Math.min(1,(performance.now()-t0)/600);medAudio.volume=k;if(k<1)requestAnimationFrame(f);};f();}
+medAudio.addEventListener('ended',()=>{if(MED_NOW)medStop(true);});
+{const st=document.createElement('style');st.textContent='#medCredit{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);max-width:min(860px,92vw);padding:7px 14px;border-radius:12px;background:rgba(10,8,12,.62);border:1px solid rgba(241,210,155,.35);color:#f4e4c4;font-size:11.5px;line-height:1.5;text-align:center;opacity:0;pointer-events:none;transition:opacity .6s;z-index:5}#medCredit.on{opacity:1}';document.head.appendChild(st);
+ const d=document.createElement('div');d.id='medCredit';document.body.appendChild(d);}
+// 클릭(드래그 제외)으로 캐릭터 선택, 마우스를 올리면 손가락 커서
+{let down=null;const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();
+ const pick=e=>{if(!inHall||stage!==1||stageAnim)return null;ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(ndc,camera);
+  const hits=MED_CAST.filter(c=>c.hit).map(c=>c.hit);const g=rc.intersectObjects(hits,false);if(!g.length)return null;
+  const h=rc.intersectObjects([hgMed],true);if(h.length&&h[0].distance<g[0].distance)return null;return g[0].object.userData.medCast;};
+ canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
+ canvas.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>6;down=null;if(moved)return;const c=pick(e);if(c)medStart(c);});
+ canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const c=pick(e);canvas.style.cursor=c?'pointer':'';});}
+function medTick(dt){
+ if(MED_NOW&&(!inHall||stage!==1||!!stageAnim))medStop(true);
+ const on=MED_NOW?1:0;MED_SPOT.level+=(on-MED_SPOT.level)*Math.min(1,dt*3);
+ MED_SPOT.s.intensity=260*MED_SPOT.level;MED_SPOT.cone.material.opacity=.07*MED_SPOT.level;MED_SPOT.cone.visible=MED_SPOT.level>.01&&stage===1;
+ for(const c of MED_CAST){if(!c.rest||!c.stat)continue;
+  const playing=MED_NOW===c&&c.dance;let mt=null;
+  if(playing&&!medAudio.paused)mt=medMotionTime(c.dance,medAudio.currentTime);
+  const tgt=mt!==null?1:0;const prev=c.danceAmt||0;c.danceAmt=prev+(tgt-prev)*Math.min(1,dt*4);
+  if(c.danceAmt<.002){if(prev>=.002)medRestoreStatic(c);continue;}
+  if(mt!==null)c.lastS=medSample(c.dance,mt);
+  if(c.lastS)medDancePose(c,c.lastS,c.danceAmt);}
+}
+
 (async()=>{try{
  const [{GLTFLoader},{MeshoptDecoder}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
  const ld=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -1624,6 +1762,7 @@ function medPose(root,c){
   const holder=new THREE.Group();holder.add(o);holder.position.set(c.x,SY+c.y,c.z);holder.rotation.y=c.face;med.add(holder);
   o.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(o),h=bb.max.y-bb.min.y||1;   // 키 맞춤은 A포즈 기준
   const k=MED_H/h;o.scale.multiplyScalar(k);o.updateMatrixWorld(true);
+  try{medRecordRest(o,holder,c);}catch(e){console.warn('medieval rest',c.f,e);}
   try{medPose(o,c);}catch(e){console.warn('medieval pose',c.f,e);}
   o.traverse(m=>{if(m.isSkinnedMesh){m.skeleton.update();m.computeBoundingBox&&m.computeBoundingBox();}});
   const lo=new THREE.Box3().setFromObject(o,true);holder.updateMatrixWorld(true);
@@ -1636,6 +1775,10 @@ function medPose(root,c){
    for(const mt of [].concat(m.material)){mt.envMapIntensity=.6;mt.roughness=Math.max(mt.roughness??.85,.6);}
    faceLists[1].push(m);}});
   MED.col.push([c.x,c.z,.42]);
+  try{medRecordStatic(c);}catch(e){console.warn('medieval static',c.f,e);}
+  { // 클릭 판정용 보이지 않는 원기둥
+   const hit=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,MED_H,10),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=MED_H/2;hit.userData.medCast=c;holder.add(hit);c.hit=hit;}
+  c.holder=holder;c.root=o;
  }catch(e){console.warn('medieval cast',c.f,e);}}));
  refreshFaces();
 }catch(e){console.warn('medieval cast not loaded',e);}})();
