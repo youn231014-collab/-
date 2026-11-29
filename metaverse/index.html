@@ -1275,7 +1275,11 @@ let drag=null;
 canvas.addEventListener('pointerdown',e=>{drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};});
 addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>5)drag.moved=true;
  if(mode==='walk'&&drag.moved){const k=e.pointerType==='touch'?.007:.0045;camYaw.v-=dx*k;camPitch.v=Math.max(-.15,Math.min(1.2,camPitch.v+dy*k));}});
-addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&e.target===canvas){const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(ndc,camera);if(!DUETS.some(d=>d.hitTest&&d.hitTest(e))&&rc.intersectObjects([hg,hgMed],true).length)requestStage();}drag=null;});
+// 모래시계를 직접 눌렀을 때만 무대 전환 (앞에 캐릭터·사람이 있으면 그쪽이 먼저)
+function hourglassHit(rc){const h=rc.intersectObjects([hg,hgMed],true).filter(x=>x.object.visible);if(!h.length)return false;
+ const blockers=[];if(typeof MED_CAST!=='undefined')for(const c of MED_CAST){if(c.root)blockers.push(c.root);if(c.hit)blockers.push(c.hit);}for(const d of DUETS)for(const c of d.cast||[])if(c.hit)blockers.push(c.hit);if(avatar)blockers.push(avatar);
+ const b=rc.intersectObjects(blockers,true).filter(x=>x.object.visible);return !b.length||h[0].distance<b[0].distance;}
+addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&e.target===canvas){const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(ndc,camera);if(!DUETS.some(d=>d.hitTest&&d.hitTest(e))&&!(typeof medPickEvent==='function'&&medPickEvent(e))&&hourglassHit(rc))requestStage();}drag=null;});
 canvas.addEventListener('wheel',e=>{if(mode==='walk'){camDist=Math.max(2.5,Math.min(12,camDist+e.deltaY*.004));}},{passive:true});
 const joy={x:0,y:0,id:null},joyEl=$('#joy'),knob=$('#knob');
 function joyMove(e){const r=joyEl.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}joy.x=x;joy.y=y;knob.style.transform=`translate(${x*34}px,${y*34}px)`;}
@@ -1695,22 +1699,20 @@ function medDancePose(c,S,amt,dt=1/60){
  setT('Hips',Dp);setT('Spine',Dp.clone().slerp(Dc,.34));setT('Spine1',Dp.clone().slerp(Dc,.67));setT('Spine2',Dc);
  setT('Neck',Dc.clone().slerp(Dh,.5));setT('Head',Dh);setT('LeftShoulder',Dc);setT('RightShoulder',Dc);
  // 팔다리: 부모 회전을 따른 뒤 목표 방향으로 꺾기 (안 보이면 선 자세 방향)
- // 팔다리는 지난 프레임의 비틀림을 이어받아 조금씩만 돌림 → 팔을 머리 위로 올려도 뒤집히며 튀지 않음
- c.rel=c.rel||{};
- const limb=(n,ch,parentD,tDir,w,stand)=>{if(!q[n]||!P[ch])return parentD;const rest=rv(n,ch).normalize();const d0=rest.clone().applyQuaternion(parentD);
+ // 팔다리: 부모 뼈를 따른 뒤 '비틀지 않는' 최소 회전(스윙)만 적용 → 팔·손목이 꼬이지 않음.
+ // 거의 반대 방향일 때만 몸 앞쪽을 지나도록 축을 고정해서 뒤집히며 튀는 것을 막음
+ const swing=(d0,t,par)=>{const ang=d0.angleTo(t);if(ang<1e-4)return new THREE.Quaternion();
+  let ax=new THREE.Vector3().crossVectors(d0,t);
+  if(ax.lengthSq()<1e-4||ang>2.7){const fw=new THREE.Vector3(0,0,1).applyQuaternion(par);ax=new THREE.Vector3().crossVectors(d0,fw);if(ax.lengthSq()<1e-4)ax.set(1,0,0);}
+  return new THREE.Quaternion().setFromAxisAngle(ax.normalize(),ang);};
+ const limb=(n,ch,parentD,tDir,w,stand)=>{if(!q[n]||!P[ch])return parentD;const d0=rv(n,ch).normalize().applyQuaternion(parentD);
   const s=stand?stand.clone().normalize():d0.clone();const t=tDir?s.clone().lerp(tDir.clone().normalize(),w).normalize():s;
-  const base=(c.rel[n]||new THREE.Quaternion()).clone().multiply(parentD);const dPrev=rest.clone().applyQuaternion(base);
-  let Dl=new THREE.Quaternion().setFromUnitVectors(dPrev,t).multiply(base);
-  // 비틀림이 쌓이지 않게, 안정적인 최단 회전 해답 쪽으로 아주 조금씩 되돌림
-  const ang=d0.angleTo(t);if(ang<2.1){const ref=new THREE.Quaternion().setFromUnitVectors(d0,t).multiply(parentD);Dl.slerp(ref,.04);
-   const dd=rest.clone().applyQuaternion(Dl);Dl=new THREE.Quaternion().setFromUnitVectors(dd,t).multiply(Dl);}
-  c.rel[n]=Dl.clone().multiply(parentD.clone().invert());
-  T[n]=Dl.clone().multiply(q[n]);D[n]=Dl;return Dl;};
+  const Dl=swing(d0,t,parentD).multiply(parentD);T[n]=Dl.clone().multiply(q[n]);D[n]=Dl;return Dl;};
  const tip=s=>P[s+'HandMiddle1']?s+'HandMiddle1':s+'HandIndex1';
  for(const [S2,sx,w,sh,el,wr,ht] of [['Left',1,wLA*wT,J.lSh,J.lEl,J.lWr,J.lHt],['Right',-1,wRA*wT,J.rSh,J.rEl,J.rWr,J.rHt]]){
   let d=limb(S2+'Arm',S2+'ForeArm',Dc,v(sh,el),w,new THREE.Vector3(sx*.32,-1,.06));
   d=limb(S2+'ForeArm',S2+'Hand',d,v(el,wr),w,new THREE.Vector3(sx*.12,-1,.16));
-  limb(S2+'Hand',tip(S2),d,v(wr,ht),w*.8,null);}
+  limb(S2+'Hand',tip(S2),d,v(wr,ht),w*.45,null);}
  for(const [S2,w,hp,kn,an,to] of [['Left',wLL,J.lHip,J.lKn,J.lAn,J.lToe],['Right',wRL,J.rHip,J.rKn,J.rAn,J.rToe]]){
   let d=limb(S2+'UpLeg',S2+'Leg',Dp,v(hp,kn),w,null);d=limb(S2+'Leg',S2+'Foot',d,v(kn,an),w,null);
   limb(S2+'Foot',S2+'ToeBase',d,v(an,to),w*.7,null);}
@@ -1735,7 +1737,7 @@ function medDancePose(c,S,amt,dt=1/60){
  if(seat){const sit=Math.max(0,Math.min(1,(.72-S.hh)/.3))*amt;c.sitAmt=(c.sitAmt||0)+(sit-(c.sitAmt||0))*.12;const k=c.sitAmt;
   c.holder.position.z=c.z+(seat.z-c.z)*k;c.holder.position.y=SY+c.y+((seat.top-R.hipH*S.hh)-c.y)*k;}
 }
-function medRestoreStatic(c){if(!c.stat)return;c.sm=null;c.rel=null;c.hipSm=null;if(c.holder){c.holder.position.set(c.x,SY+c.y,c.z);c.sitAmt=0;}for(const n of MED_DR)if(c.rest.b[n])c.rest.b[n].quaternion.copy(c.stat[n]);if(c.statHips)c.rest.b.Hips.position.copy(c.statHips);}
+function medRestoreStatic(c){if(!c.stat)return;c.sm=null;c.hipSm=null;if(c.holder){c.holder.position.set(c.x,SY+c.y,c.z);c.sitAmt=0;}for(const n of MED_DR)if(c.rest.b[n])c.rest.b[n].quaternion.copy(c.stat[n]);if(c.statHips)c.rest.b.Hips.position.copy(c.statHips);}
 // 스포트라이트 하나를 눌린 캐릭터 위로 옮겨 비춥니다
 const MED_SPOT=(()=>{const s=new THREE.SpotLight('#fff1d6',0,22,.24,.55,1.3);s.castShadow=false;s.position.set(0,SY+11,0);s.target.position.set(0,SY,0);med.add(s,s.target);
  const cone=new THREE.Mesh(new THREE.ConeGeometry(1.25,10.5,40,1,true),new THREE.MeshBasicMaterial({color:'#fff2d8',transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
@@ -1763,8 +1765,9 @@ medAudio.addEventListener('ended',()=>{if(MED_NOW)medStop(true);});
 function nearGate(obj){if(mode!=='walk'){toast('🚶 걷기 모드로 다가가서 눌러 주세요');return false;}
  const p=new THREE.Vector3();obj.getWorldPosition(p);if(Math.hypot(p.x-A.x,p.z-A.z)>3.2){toast('조금 더 가까이 다가가서 눌러 주세요');return false;}return true;}
 // 클릭(드래그 제외)으로 캐릭터 선택, 마우스를 올리면 손가락 커서
+let medPickEvent=()=>null;
 {let down=null;const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();
- const pick=e=>{if(!inHall||stage!==1||stageAnim)return null;ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(ndc,camera);
+ const pick=medPickEvent=e=>{if(!inHall||stage!==1||stageAnim)return null;ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(ndc,camera);
   const hits=MED_CAST.filter(c=>c.hit).map(c=>c.hit);const g=rc.intersectObjects(hits,false);if(!g.length)return null;
   const h=rc.intersectObjects([hgMed],true);if(h.length&&h[0].distance<g[0].distance)return null;return g[0].object.userData.medCast;};
  canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
