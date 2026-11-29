@@ -1485,11 +1485,11 @@ function applyOffset(){if(!inHall&&innerWidth>860){camera.aspect=innerWidth*1.42
 function heroCam(){mode='hero';avatar.visible=false;fly=null;controls.enabled=true;controls.autoRotate=true;controls.autoRotateSpeed=.35;
  camera.position.set(0,13.5,31);controls.target.set(0,1.4,0);applyOffset();document.querySelectorAll('.vb[data-mode]').forEach(b=>b.classList.remove('on'));}
 let ignoreHash=false;
-function doEnter(o){inHall=true;document.body.classList.add('in-hall');window.scrollTo(0,0);applyOffset();
+function doEnter(o){inHall=true;document.body.classList.add('in-hall');if(MOBILE)goLandscape();window.scrollTo(0,0);applyOffset();
  if(o&&o.q!==undefined){setMode('orbit');focusQuadrant(o.q);}else if(o&&o.view){setMode(o.view);if(o.view==='orbit')flyTo(new THREE.Vector3(0,13,25),new THREE.Vector3(0,1.2,0));}
  else{setMode('orbit');flyTo(new THREE.Vector3(0,13,25),new THREE.Vector3(0,1.2,0));}}
 let shotsDone=false;
-function doExit(){if(!shotsDone){shotsDone=true;try{makeShots();}catch(err){console.warn(err);}}inHall=false;document.body.classList.remove('in-hall');for(const k in keys)keys[k]=false;$('#joy').style.display='none';heroCam();}
+function doExit(){if(!shotsDone){shotsDone=true;try{makeShots();}catch(err){console.warn(err);}}inHall=false;document.body.classList.remove('in-hall');if(MOBILE)leaveLandscape();for(const k in keys)keys[k]=false;$('#joy').style.display='none';heroCam();}
 function enterHall(o){doEnter(o||{});if(location.hash!=='#hall'){ignoreHash=true;location.hash='hall';}}
 addEventListener('hashchange',()=>{if(ignoreHash){ignoreHash=false;return;}if(location.hash==='#hall'){if(!inHall)doEnter({});}else if(inHall)doExit();});
 $('#exitHall').addEventListener('click',()=>{location.hash='home';});
@@ -1816,6 +1816,25 @@ let medPickEvent=()=>null;
  canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
  canvas.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>6;down=null;if(moved)return;const c=pick(e);if(c&&(MED_NOW===c||nearGate(c.hit)))medStart(c);});
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const c=pick(e);canvas.style.cursor=c?'pointer':'';});}
+
+// 📱 모바일: 공연장에 들어가면 전체화면 + 가로 고정 (안드로이드 크롬 등). 고정이 안 되는 폰(아이폰)은 가로로 돌려 달라는 안내를 띄움
+function goLandscape(){try{const el=document.documentElement,fs=el.requestFullscreen||el.webkitRequestFullscreen;
+ const lock=()=>{try{const p=screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape');if(p&&p.catch)p.catch(()=>{});}catch(_){}};
+ if(fs&&!document.fullscreenElement&&!document.webkitFullscreenElement){const r=fs.call(el,{navigationUI:'hide'});if(r&&r.then)r.then(lock).catch(lock);else lock();}else lock();}catch(_){}}
+function leaveLandscape(){try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(_){}
+ try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen();}catch(_){}}
+{const st=document.createElement('style');st.textContent=`#rotateHint{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+ background:rgba(6,7,11,.92);color:#f4e4c4;text-align:center;font-size:15px;line-height:1.6;padding:24px}
+#rotateHint .ph{font-size:56px;animation:rotPh 1.8s ease-in-out infinite}
+@keyframes rotPh{0%,25%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+#rotateHint button{padding:11px 22px;border-radius:24px;font-weight:700;color:#17120a;background:linear-gradient(135deg,#f6dba8,#b98b4f)}
+#rotateHint .skip{background:none;color:rgba(255,255,255,.6);font-weight:500;font-size:13px;text-decoration:underline}
+@media (orientation:portrait) and (pointer:coarse){body.in-hall:not(.rot-skip) #rotateHint{display:flex}}
+@media (max-height:520px) and (orientation:landscape){#pick{zoom:.52}#brand,#side{zoom:.8}#help{display:none}}`;document.head.appendChild(st);
+ const d=document.createElement('div');d.id='rotateHint';d.innerHTML='<div class="ph">📱</div><div><b>휴대폰을 가로로 돌려 주세요</b><br>공연장은 가로 화면에 맞춰져 있어요</div><button id="rotGo">가로 전체화면으로 보기</button><button class="skip" id="rotSkip">세로로 그냥 볼게요</button>';
+ document.body.appendChild(d);
+ d.querySelector('#rotGo').addEventListener('click',goLandscape);
+ d.querySelector('#rotSkip').addEventListener('click',()=>document.body.classList.add('rot-skip'));}
 // 📋 화면 정리: 메뉴·안내·버튼 패널을 한 번에 접고 펴기 (오른쪽 아래 버튼 또는 H 키), 상태는 기억
 {const st=document.createElement('style');st.textContent=`#foldBtn{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:62;padding:9px 13px;border-radius:12px;font-size:13px;font-weight:700;color:#f6e7c8;
  background:rgba(12,13,20,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(241,210,155,.45);cursor:pointer}
